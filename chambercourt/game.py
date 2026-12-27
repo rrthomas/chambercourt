@@ -105,6 +105,8 @@ DIGIT_KEYS = {
     pygame.K_KP_9: 9,
 }
 
+SHORTCUT_MODS = pygame.KMOD_CTRL | pygame.KMOD_ALT | pygame.KMOD_GUI
+
 
 class Game[Tile: StrEnum]:
     """The `Game` class represents the state of a game.
@@ -954,6 +956,54 @@ Game instructions go here.
             // self.tile_height,
         )
 
+    def _handle_title_keydown(
+        self, event: pygame.event.Event, level: int | None
+    ) -> tuple[int | None, int, bool]:
+        """Handle a keypress event on the title screen.
+
+        Ignores chords with Ctrl, Alt, or GUI modifiers so window manager
+        shortcuts do not interfere with level selection or game controls.
+
+        Args:
+            event (pygame.event.Event): a `KEYDOWN` event.
+            level (int | None): the currently typed level, or `None` if unset.
+
+        Returns:
+            tuple[int | None, int, bool]: updated `(level, level_change, play)`.
+        """
+        if getattr(event, "mod", 0) & SHORTCUT_MODS:
+            return level, 0, False
+        level_change = 0
+        play = False
+        if event.key == pygame.K_q:
+            self.exit_game()
+        elif event.key == pygame.K_SPACE:
+            play = True
+        elif event.key in (
+            pygame.K_z,
+            pygame.K_LEFT,
+            pygame.K_SLASH,
+            pygame.K_DOWN,
+        ):
+            level_change = -1
+        elif event.key in (
+            pygame.K_x,
+            pygame.K_RIGHT,
+            pygame.K_QUOTE,
+            pygame.K_UP,
+        ):
+            level_change = 1
+        elif event.key in DIGIT_KEYS:
+            level = min(self.num_levels, (level or 0) * 10 + DIGIT_KEYS[event.key])
+            if level == 0:
+                level = None
+        elif event.key == pygame.K_BACKSPACE:
+            if level is not None:
+                level = (level // 10) or None
+        elif event.key == pygame.K_DELETE:
+            level = None
+        return level, level_change, play
+
     async def title_screen(self, title_image: pygame.Surface, instructions: str) -> int:
         """Show instructions and choose start level."""
         clear_keys()
@@ -1063,32 +1113,11 @@ Game instructions go here.
             for event in pygame.event.get():
                 level_change = 0
                 if event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_q:
-                        self.exit_game()
-                    elif event.key == pygame.K_SPACE:
+                    level, level_change, key_play = self._handle_title_keydown(
+                        event, level
+                    )
+                    if key_play:
                         play = True
-                    elif event.key in (
-                        pygame.K_z,
-                        pygame.K_LEFT,
-                        pygame.K_SLASH,
-                        pygame.K_DOWN,
-                    ):
-                        level_change = -1
-                    elif event.key in (
-                        pygame.K_x,
-                        pygame.K_RIGHT,
-                        pygame.K_QUOTE,
-                        pygame.K_UP,
-                    ):
-                        level_change = 1
-                    elif event.key in DIGIT_KEYS:
-                        level = min(
-                            self.num_levels, (level or 0) * 10 + DIGIT_KEYS[event.key]
-                        )
-                        if level == 0:
-                            level = None
-                    else:
-                        level = None
                 elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                     mouse_pos = pygame.mouse.get_pos()
                     if left_zone.collidepoint(mouse_pos[0], mouse_pos[1]):
@@ -1349,7 +1378,9 @@ Game instructions go here.
         Args:
             event (pygame.event.Event): An event.
         """
-        if event.type == pygame.KEYDOWN:
+        if event.type == pygame.KEYDOWN and not (
+            getattr(event, "mod", 0) & SHORTCUT_MODS
+        ):
             if event.key == pygame.K_f:
                 pygame.display.toggle_fullscreen()
             elif event.key == pygame.K_m:
